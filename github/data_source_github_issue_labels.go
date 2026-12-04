@@ -33,6 +33,11 @@ func dataSourceGithubIssueLabels() *schema.Resource {
 							Type:     schema.TypeString,
 							Computed: true,
 						},
+						"archived": {
+							Type:        schema.TypeBool,
+							Computed:    true,
+							Description: "Whether the label is archived.",
+						},
 						"url": {
 							Type:     schema.TypeString,
 							Computed: true,

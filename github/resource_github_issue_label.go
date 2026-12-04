@@ -46,6 +46,12 @@ func resourceGithubIssueLabel() *schema.Resource {
 				Optional:    true,
 				Description: "A short description of the label.",
 			},
+			"archived": {
+				Type:        schema.TypeBool,
+				Optional:    true,
+				Default:     false,
+				Description: "Whether the label is archived.",
+			},
 			"url": {
 				Type:        schema.TypeString,
 				Computed:    true,
@@ -97,6 +103,12 @@ func resourceGithubIssueLabelCreate(ctx context.Context, d *schema.ResourceData,
 		return diag.FromErr(err)
 	}
 	d.SetId(id)
+	if d.Get("archived").(bool) {
+		_, resp, err = updateIssueLabel(ctx, client, orgName, repoName, name, issueLabelUpdate{Archived: new(true)})
+		if err != nil {
+			return diag.FromErr(err)
+		}
+	}
 	if err := d.Set("url", githubLabel.GetURL()); err != nil {
 		return diag.FromErr(err)
 	}
@@ -122,11 +134,13 @@ func resourceGithubIssueLabelRead(ctx context.Context, d *schema.ResourceData, m
 	}
 
 	orgName := meta.name
-	if !d.IsNewResource() {
+	// Older state can have an ETag without the archive status that goes with it.
+	state := d.GetRawState()
+	if !d.IsNewResource() && !state.IsNull() && !state.GetAttr("archived").IsNull() {
 		ctx = context.WithValue(ctx, ctxEtag, d.Get("etag").(string))
 	}
 
-	githubLabel, resp, err := client.Issues.GetLabel(ctx, orgName, repoName, name)
+	githubLabel, resp, err := requestIssueLabel(ctx, client, http.MethodGet, orgName, repoName, name, nil)
 	if err != nil {
 		if ghErr, ok := errors.AsType[*github.ErrorResponse](err); ok {
 			if ghErr.Response.StatusCode == http.StatusNotModified {
@@ -141,7 +155,13 @@ func resourceGithubIssueLabelRead(ctx context.Context, d *schema.ResourceData, m
 		return diag.FromErr(err)
 	}
 
+	if err = d.Set("name", githubLabel.GetName()); err != nil {
+		return diag.FromErr(err)
+	}
 	if err = d.Set("color", githubLabel.GetColor()); err != nil {
+		return diag.FromErr(err)
+	}
+	if err := d.Set("archived", githubLabel.ArchivedAt != nil); err != nil {
 		return diag.FromErr(err)
 	}
 	if err = d.Set("description", githubLabel.GetDescription()); err != nil {
@@ -200,7 +220,11 @@ func resourceGithubIssueLabelUpdate(ctx context.Context, d *schema.ResourceData,
 		return diag.Errorf(`expected "description" to be string`)
 	}
 	labelReq.Description = &description
-	githubLabel, resp, err := client.Issues.UpdateLabel(ctx, orgName, repoName, originalName, labelReq)
+	update := issueLabelUpdate{UpdateIssueLabelRequest: labelReq}
+	if d.HasChange("archived") {
+		update.Archived = new(d.Get("archived").(bool))
+	}
+	githubLabel, resp, err := updateIssueLabel(ctx, client, orgName, repoName, originalName, update)
 	if err != nil {
 		return diag.FromErr(err)
 	}
@@ -252,32 +276,15 @@ func resourceGithubIssueLabelDelete(ctx context.Context, d *schema.ResourceData,
 	return nil
 }
 
-func resourceGithubIssueLabelImport(ctx context.Context, d *schema.ResourceData, m any) ([]*schema.ResourceData, error) {
+func resourceGithubIssueLabelImport(_ context.Context, d *schema.ResourceData, _ any) ([]*schema.ResourceData, error) {
 	repoName, name, err := parseID2(d.Id())
 	if err != nil {
 		return nil, fmt.Errorf("invalid import ID %q; expected format %q: %w", d.Id(), "<repository name>:<label name>", err)
 	}
-	meta, _ := m.(*Owner)
-	client := meta.v3client
-	orgName := meta.name
-
-	label, _, err := client.Issues.GetLabel(ctx, orgName, repoName, name)
-	if err != nil {
-		return nil, err
-	}
 	if err := d.Set("repository", repoName); err != nil {
 		return nil, err
 	}
-	if err := d.Set("name", label.GetName()); err != nil {
-		return nil, err
-	}
-	if err := d.Set("color", label.GetColor()); err != nil {
-		return nil, err
-	}
-	if err := d.Set("description", label.GetDescription()); err != nil {
-		return nil, err
-	}
-	if err := d.Set("url", label.GetURL()); err != nil {
+	if err := d.Set("name", name); err != nil {
 		return nil, err
 	}
 

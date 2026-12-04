@@ -1,4 +1,4 @@
-# Create a new, red colored label
+# Manage an active label and an archived label
 resource "github_issue_labels" "test_repo" {
   repository = "test-repo"
 
@@ -8,7 +8,8 @@ resource "github_issue_labels" "test_repo" {
   }
 
   label {
-    name  = "Critical"
-    color = "FF0000"
+    name     = "Legacy"
+    color    = "FF0000"
+    archived = true
   }
 }

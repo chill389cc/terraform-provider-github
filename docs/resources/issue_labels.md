@@ -21,7 +21,7 @@ If you change the case of a label's name, its' color, or description, this resou
 ## Example Usage
 
 ```terraform
-# Create a new, red colored label
+# Manage an active label and an archived label
 resource "github_issue_labels" "test_repo" {
   repository = "test-repo"
 
@@ -31,8 +31,9 @@ resource "github_issue_labels" "test_repo" {
   }
 
   label {
-    name  = "Critical"
-    color = "FF0000"
+    name     = "Legacy"
+    color    = "FF0000"
+    archived = true
   }
 }
 ```
@@ -48,6 +49,8 @@ The following arguments are supported:
 - `color` - (Required) A 6 character hex code, **without the leading #**, identifying the color of the label.
 
 - `description` - (Optional) A short description of the label.
+
+- `archived` - (Optional) Whether the label is archived. Defaults to `false`.
 
 - `url` - (Computed) The URL to the issue label
 

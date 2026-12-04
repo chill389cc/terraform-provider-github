@@ -47,6 +47,12 @@ func resourceGithubIssueLabels() *schema.Resource {
 							Optional:    true,
 							Description: "A short description of the label.",
 						},
+						"archived": {
+							Type:        schema.TypeBool,
+							Optional:    true,
+							Default:     false,
+							Description: "Whether the label is archived.",
+						},
 						"url": {
 							Type:        schema.TypeString,
 							Computed:    true,
@@ -118,14 +124,20 @@ func resourceGithubIssueLabelsCreateOrUpdate(d *schema.ResourceData, m any) erro
 			labelData := wantLabel.(map[string]any)
 			description := labelData["description"].(string)
 			color := labelData["color"].(string)
-			if hasLabel.GetDescription() != description || hasLabel.GetColor() != color {
+			archived := labelData["archived"].(bool)
+			archiveChanged := (hasLabel.ArchivedAt != nil) != archived
+			if archiveChanged || hasLabel.GetDescription() != description || hasLabel.GetColor() != color {
 				log.Printf("[DEBUG] Updating GitHub issue label %s/%s/%s", owner, repository, name)
 
-				_, _, err := client.Issues.UpdateLabel(ctx, owner, repository, name, github.UpdateIssueLabelRequest{
+				update := issueLabelUpdate{UpdateIssueLabelRequest: github.UpdateIssueLabelRequest{
 					NewName:     new(name),
 					Description: new(description),
 					Color:       new(color),
-				})
+				}}
+				if archiveChanged {
+					update.Archived = &archived
+				}
+				_, _, err := updateIssueLabel(ctx, client, owner, repository, name, update)
 				if err != nil {
 					return err
 				}
@@ -160,6 +172,12 @@ func resourceGithubIssueLabelsCreateOrUpdate(d *schema.ResourceData, m any) erro
 			})
 			if err != nil {
 				return err
+			}
+			if labelData["archived"].(bool) {
+				_, _, err := updateIssueLabel(ctx, client, owner, repository, name, issueLabelUpdate{Archived: new(true)})
+				if err != nil {
+					return err
+				}
 			}
 		}
 	}

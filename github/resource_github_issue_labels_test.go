@@ -67,9 +67,13 @@ resource "github_issue_labels" "test" {
     name        = "Foo"
     color       = "000000"
     description = "foo"
+    archived    = true
   }
 }
 `, repo.GetName()),
+					ConfigStateChecks: []statecheck.StateCheck{
+						expectLabelArchived(repo.GetName(), "Foo", true),
+					},
 					ConfigPlanChecks: resource.ConfigPlanChecks{
 						PreApply: []plancheck.PlanCheck{
 							plancheck.ExpectResourceAction("github_issue_labels.test", plancheck.ResourceActionUpdate),
@@ -101,6 +105,9 @@ resource "github_issue_labels" "test" {
   }
 }
 `, repo.GetName()),
+					ConfigStateChecks: []statecheck.StateCheck{
+						expectLabelArchived(repo.GetName(), "Foo", false),
+					},
 					ConfigPlanChecks: resource.ConfigPlanChecks{
 						PreApply: []plancheck.PlanCheck{
 							plancheck.ExpectResourceAction("github_issue_labels.test", plancheck.ResourceActionUpdate),

@@ -1,68 +1,68 @@
 package github
 
 import (
+	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
+	"github.com/hashicorp/terraform-plugin-testing/statecheck"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 )
 
 func TestAccGithubIssueLabel(t *testing.T) {
 	t.Parallel()
 
-	t.Run("creates and updates labels without error", func(t *testing.T) {
+	t.Run("creates_and_updates_labels", func(t *testing.T) {
 		t.Parallel()
 
-		randomID := acctest.RandStringFromCharSet(5, acctest.CharSetAlphaNum)
-		repoName := fmt.Sprintf("%srepo-issue-label-%s", testResourcePrefix, randomID)
-		description := "label_description"
-		updatedDescription := "updated_label_description"
-
-		config := fmt.Sprintf(`
-
-			resource "github_repository" "test" {
-			  name = "%s"
-				auto_init = true
-			}
-
-			resource "github_issue_label" "test" {
-			  repository  = github_repository.test.name
-			  name        = "foo"
-			  color       = "000000"
-			  description = "%s"
-			}
-		`, repoName, description)
-
-		checks := map[string]resource.TestCheckFunc{
-			"before": resource.ComposeTestCheckFunc(
-				resource.TestCheckResourceAttr(
-					"github_issue_label.test", "description",
-					description,
-				),
-			),
-			"after": resource.ComposeTestCheckFunc(
-				resource.TestCheckResourceAttr(
-					"github_issue_label.test", "description",
-					updatedDescription,
-				),
-			),
+		skipUnlessMode(t, individual, organization, team, enterprise)
+		repo := mustCreateTestRepository(t)
+		config := func(description string, archived bool) string {
+			return fmt.Sprintf(`
+resource "github_issue_label" "test" {
+  repository  = %q
+  name        = "foo"
+  color       = "000000"
+  description = %q
+  archived    = %t
+}
+`, repo.GetName(), description, archived)
 		}
 
+		const addr = "github_issue_label.test"
 		resource.Test(t, resource.TestCase{
-			PreCheck:          func() { skipUnauthenticated(t) },
 			ProviderFactories: providerFactories,
 			Steps: []resource.TestStep{
 				{
-					Config: config,
-					Check:  checks["before"],
+					Config: config("initial", true),
+					ConfigStateChecks: []statecheck.StateCheck{
+						statecheck.ExpectKnownValue(addr, tfjsonpath.New("description"), knownvalue.StringExact("initial")),
+						expectLabelArchived(repo.GetName(), "foo", true),
+					},
 				},
 				{
-					Config: strings.Replace(config,
-						description,
-						updatedDescription, 1),
-					Check: checks["after"],
+					ResourceName:            addr,
+					ImportState:             true,
+					ImportStateVerify:       true,
+					ImportStateVerifyIgnore: []string{"etag"},
+				},
+				{
+					Config: config("updated", false),
+					ConfigStateChecks: []statecheck.StateCheck{
+						statecheck.ExpectKnownValue(addr, tfjsonpath.New("description"), knownvalue.StringExact("updated")),
+						expectLabelArchived(repo.GetName(), "foo", false),
+					},
+				},
+				{
+					Config: config("updated", true),
+					ConfigStateChecks: []statecheck.StateCheck{
+						expectLabelArchived(repo.GetName(), "foo", true),
+					},
 				},
 			},
 		})
@@ -128,5 +128,19 @@ func TestAccGithubIssueLabel(t *testing.T) {
 				},
 			},
 		})
+	})
+}
+
+func expectLabelArchived(repo, name string, archived bool) statecheck.StateCheck {
+	return ExpectFunc(func(ctx context.Context, _ statecheck.CheckStateRequest) error {
+		meta := testAccConf.meta
+		label, _, err := requestIssueLabel(ctx, meta.v3client, http.MethodGet, meta.name, repo, name, nil)
+		if err != nil {
+			return err
+		}
+		if got := label.ArchivedAt != nil; got != archived {
+			return fmt.Errorf("label %q: expected archived=%t, got %t", name, archived, got)
+		}
+		return nil
 	})
 }

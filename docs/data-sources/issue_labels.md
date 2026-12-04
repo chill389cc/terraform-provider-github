@@ -11,8 +11,12 @@ Use this data source to retrieve the labels for a given repository.
 ## Example Usage
 
 ```terraform
-data "github_labels" "test" {
+data "github_issue_labels" "test" {
   repository = "example_repository"
+}
+
+output "active_labels" {
+  value = [for label in data.github_issue_labels.test.labels : label.name if !label.archived]
 }
 ```
 
@@ -26,4 +30,5 @@ data "github_labels" "test" {
   - `name` - The name of the label.
   - `color` - The hexadecimal color code for the label, without the leading #.
   - `description` - A short description of the label.
+  - `archived` - Whether the label is archived.
   - `url` - The URL of the label.

@@ -19,11 +19,12 @@ This resource will first check if the label exists, and then issue an update, ot
 ## Example Usage
 
 ```terraform
-# Create a new, red colored label
+# Keep the retired label on existing issues
 resource "github_issue_label" "test_repo" {
   repository = "test-repo"
-  name       = "Urgent"
+  name       = "Legacy"
   color      = "FF0000"
+  archived   = true
 }
 ```
 
@@ -38,6 +39,8 @@ The following arguments are supported:
 - `color` - (Required) A 6 character hex code, **without the leading #**, identifying the color of the label.
 
 - `description` - (Optional) A short description of the label.
+
+- `archived` - (Optional) Whether the label is archived. Defaults to `false`.
 
 - `url` - (Computed) The URL to the issue label
 
